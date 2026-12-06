@@ -9,6 +9,17 @@ View + 自绘（没有 Compose），出包链路不依赖 Gradle。
 
 ---
 
+## 协议
+
+**GPL-3.0-or-later**，全文见 [LICENSE](LICENSE)。
+
+选它是有意的：这个项目把玩法、存档、统计全放在 Rust 里，如果谁想拿去做个
+闭源的换皮版本，GPL 要求他同样开源。分发修改版（包括把 APK 放到应用商店）
+时必须提供对应源码，并保留同样的授权。
+
+Rust 依赖（`serde` / `serde_json` / `jni`）都是 MIT 或 Apache-2.0，与 GPL
+兼容，不构成冲突。
+
 ## 0.1.0 做了什么（首个公开版）
 
 | 需求 | 实现 |
@@ -17,7 +28,7 @@ View + 自绘（没有 Compose），出包链路不依赖 Gradle。
 | 点击后跳回最顶 | `MainActivity` 在重建前记住 `ScrollView.scrollY`，重建后按路由还原。点尺寸/模式不再把页面弹回顶部 |
 | 隐藏要藏在随机模式里 | 未选随机模式时列表里不出现「隐藏」；选中隐藏本身时仍显示，否则选中那一刻就点不回去了 |
 | 局内点击动画 | `GridView` 自绘涟漪，220ms 扩散淡出。**不区分对错**、不残留，否则就成了定位线索 |
-| 源码上 GitHub | 仓库 `YYEWEI/schulte`，MIT，附 CI（fmt / clippy / test / 交叉编译） |
+| 源码上 GitHub | 仓库 `YYEWEI/schulte`，GPL-3.0，附 CI（fmt / clippy / test / 交叉编译） |
 | 0.1 正式版 | versionName 0.1.0。versionCode 取 8 而非 1，否则装过测试版的机器无法覆盖安装 |
 
 ## 0.7.0 做了什么
