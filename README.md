@@ -3,11 +3,22 @@
 一个完全离线的舒尔特方格训练应用。**游戏逻辑全部在 Rust**，界面是 Android 平台
 View + 自绘（没有 Compose），出包链路不依赖 Gradle。
 
-- 包名 `com.example.schulte` · versionName 0.7.0 / versionCode 7
+- 包名 `com.example.schulte` · versionName 0.1.0 / versionCode 8
 - minSdk 26 / targetSdk 35 · 仅 `arm64-v8a`
 - 权限只有 `VIBRATE`，**没有 INTERNET**——它连不上网，也不需要
 
 ---
+
+## 0.1.0 做了什么（首个公开版）
+
+| 需求 | 实现 |
+|---|---|
+| 记录没分模式 | 历史页按 (模式 + 尺寸 + 打乱强度) 分组，各组单独算局数/最佳/平均。之前是把今天所有成绩倒进一个桶，3×3 的 4 秒和 6×6 的 50 秒被平均成一个没有意义的数 |
+| 点击后跳回最顶 | `MainActivity` 在重建前记住 `ScrollView.scrollY`，重建后按路由还原。点尺寸/模式不再把页面弹回顶部 |
+| 盲点要藏在随机模式里 | 未选随机模式时列表里不出现「盲点」；选中盲点本身时仍显示，否则选中那一刻就点不回去了 |
+| 局内点击动画 | `GridView` 自绘涟漪，220ms 扩散淡出。**不区分对错**、不残留，否则就成了定位线索 |
+| 源码上 GitHub | 仓库 `YYEWEI/schulte`，MIT，附 CI（fmt / clippy / test / 交叉编译） |
+| 0.1 正式版 | versionName 0.1.0。versionCode 取 8 而非 1，否则装过测试版的机器无法覆盖安装 |
 
 ## 0.7.0 做了什么
 

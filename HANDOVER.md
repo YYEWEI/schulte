@@ -1,6 +1,6 @@
 # 舒尔特方格 · 交接报告
 
-> 交接时间：2026-12-06 · 版本 0.7.0（versionCode 7）
+> 交接时间：2026-12-07 · 版本 0.1.0（versionCode 8）
 > 源码位置：`/root/share/dsh/schulte`（宿主侧 `/storage/emulated/0/dsh/schulte`）
 > 产物：`dist/schulte.apk`
 
@@ -157,7 +157,20 @@ Kotlin 只调 `NativeEngine`。Kotlin 里**没有**游戏规则——
 据此过滤。旧记录没有这个字段，强度为空时**计入每一组**而不是被丢弃——
 它们是真实成绩，藏起来会让历史看起来比实际短。
 
-### 4.7 配色
+### 4.7 点击涟漪
+
+`GridView` 是自绘的，所以涟漪也在里面画：`playRipple()` 起一个 220ms 的
+`ValueAnimator`，`drawRipple()` 画一个从格子中心扩散并淡出的圆。
+
+两条硬约束：
+
+1. **不区分对错**。对和错用同一个颜色，否则玩家光看颜色就知道点没点对。
+2. **不残留**。动画结束就完全消失，格子外观回到原样——点过的格子留下痕迹，
+   等于把答案写在棋盘上。
+
+`update()` 里会主动取消涟漪：随机模式会重排数字，涟漪停在旧格子上就是误导。
+
+### 4.8 配色
 
 `Md2Palette.fromSeed(seed, dark)` 从一个种子色推出全部 11 个角色
 （primary / surface / onSurface / cellIdle / cellCover …）。
@@ -165,7 +178,7 @@ Kotlin 只调 `NativeEngine`。Kotlin 里**没有**游戏规则——
 
 所有字号只在 `ui/Type.kt` 定义，界面里不许写裸数字。
 
-### 4.8 桌面图标
+### 4.9 桌面图标
 
 Android 不能在运行时换图标资源，标准做法是预声明 9 个 `activity-alias`，
 用 `PackageManager.setComponentEnabledSetting` 只启用一个。
@@ -177,7 +190,7 @@ Android 不能在运行时换图标资源，标准做法是预声明 9 个 `acti
 > 历史教训：曾经每次 `applySpec` 都无条件调 `IconSwitcher.apply(seed)`，
 > 等于把用户选好的图标覆盖掉，表现为"不能界面一个颜色、图标另一个颜色"。
 
-### 4.9 开局遮挡
+### 4.10 开局遮挡
 
 两种模式**都有**遮挡和 3 秒倒计时，差别只在能不能点穿：
 
