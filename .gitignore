@@ -1,0 +1,17 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# 构建产物：`.so` 由 scripts/build-android.sh 生成，不进版本库。
+# 但它必须存在才能打 APK，所以 CI/本地都要先跑一次那个脚本。
+android/app/src/main/jniLibs/
+
+# APK 与签名材料
+dist/*.apk
+*.jks
+*.keystore
+
+# 打包中间产物
+/tmp/
+build/
+*.dex

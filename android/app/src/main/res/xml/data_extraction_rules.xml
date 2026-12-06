@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- API 31+. Same policy: back up results, nothing else. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="schulte_results.json" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="schulte_results.json" />
+    </device-transfer>
+</data-extraction-rules>

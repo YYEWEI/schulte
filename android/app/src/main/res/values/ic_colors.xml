@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 每套图标一个底色。都选深色，保证白色网格图元有足够对比度。 -->
+    <color name="ic_bg_lightblue">#0288D1</color>
+    <color name="ic_bg_indigo">#3F51B5</color>
+    <color name="ic_bg_teal">#00796B</color>
+    <color name="ic_bg_orange">#E64A19</color>
+    <color name="ic_bg_purple">#7B1FA2</color>
+    <color name="ic_bg_bluegrey">#455A64</color>
+    <color name="ic_bg_green">#388E3C</color>
+    <color name="ic_bg_crimson">#C2185B</color>
+    <color name="ic_bg_amber">#FF8F00</color>
+</resources>

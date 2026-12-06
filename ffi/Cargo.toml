@@ -1,0 +1,24 @@
+[package]
+name = "schulte-ffi"
+description = "C ABI wrapper around schulte-core for Android/JNI."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[features]
+# Exposes `schulte_test_panic` so the integration test can prove the panic
+# guard works. Never enable in a shipping build.
+test-panic = []
+jni = ["dep:jni"]
+
+[dependencies]
+jni = { version = "0.21", optional = true }
+schulte-core = { path = "../core" }
+# Used only to serialise the stats document; the schema lives in Rust so the
+# host never re-implements aggregation.
+serde = { workspace = true }
+serde_json = { workspace = true }

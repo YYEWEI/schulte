@@ -1,0 +1,5 @@
+# The project may live on a noexec filesystem (e.g. Android emulated storage
+# bind-mounted into the container). Cargo needs to *run* build scripts and test
+# binaries, so keep build artifacts on an executable filesystem.
+[build]
+target-dir = "/tmp/schulte-target"

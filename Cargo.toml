@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = ["core", "ffi"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
+serde_json = { version = "1", default-features = false, features = ["alloc"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+# NOTE: intentionally NOT `panic = "abort"`.
+# The template requires catch_unwind at the FFI boundary so a Rust panic can
+# never unwind into the JVM. With panic=abort that guard is a no-op and any
+# panic kills the process instead. ~40 KB of binary size is worth the safety.
+panic = "unwind"
+strip = "symbols"
+overflow-checks = false

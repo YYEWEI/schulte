@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 桌面图标配色之一：浅蓝（默认）。切换由 IconSwitcher 通过启用对应 activity-alias 完成。 -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_bg_lightblue" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>
