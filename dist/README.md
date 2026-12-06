@@ -2,7 +2,7 @@
 
 - 文件：`dist/schulte.apk`
 - 大小：988813 字节
-- SHA-256：`b9c450c857b0ad16f8d21cefd4bc199b33177be71e2909c291e8f4504007e65f`
+- SHA-256：`a1a040f41203be2c3f4770111c858f26b7ce234459e64ded8084813f0fe7946a`
 - 包名 `com.example.schulte` · versionName 0.1.0 / versionCode 8
 - minSdk 26 / targetSdk 35 · 仅 `arm64-v8a`
 - 权限：只有 `VIBRATE`（无 INTERNET，完全离线）

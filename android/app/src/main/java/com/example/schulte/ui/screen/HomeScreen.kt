@@ -75,14 +75,14 @@ object HomeScreen {
         // --- 模式 ---------------------------------------------------------
         col.addView(ui.label("模式"))
         col.addView(ui.spacer(8))
-        // 「盲点」是随机模式的进阶变体：先把数字打乱着练熟，再去掉数字靠记忆。
-        // 它不是给新手的，所以默认藏起来——没选随机模式时列表里看不到它。
+        // 「隐藏」是随机模式的进阶项：点过就消失，比随机更难。它不是给新手的，
+        // 所以默认藏起来——没选随机模式时列表里看不到它。
         val randomActive = ruleId == RuleIds.RANDOM || ruleId == RuleIds.RANDOM_DESCENDING
-        // 当前就选着盲点时也要显示，否则选中它的那一刻列表里就找不到它了，
+        // 当前就选着隐藏时也要显示，否则选中它的那一刻列表里就找不到它了，
         // 用户既看不到自己选了什么，也点不回去。
-        val showBlind = randomActive || ruleId == RuleIds.BLIND
+        val showHidden = randomActive || ruleId == RuleIds.HIDDEN
         for (rule in RuleIds.ALL) {
-            if (rule == RuleIds.BLIND && !showBlind) continue
+            if (rule == RuleIds.HIDDEN && !showHidden) continue
             val row = ui.selectableRow(
                 titleText = ruleLabel(rule),
                 subtitle = ruleHint(rule),
