@@ -71,6 +71,16 @@ class ThemeStore(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_COUNTDOWN, value).apply()
 
     /**
+     * 对局中点击格子的动画是否开启。
+     *
+     * 默认开。关掉之后点格子没有任何视觉反馈，只靠声音和震动——有人觉得
+     * 动画干扰视觉搜索，也有人单纯想省电，所以给个开关。
+     */
+    var tapAnimationEnabled: Boolean
+        get() = prefs.getBoolean(KEY_TAP_ANIM, true)
+        set(value) = prefs.edit().putBoolean(KEY_TAP_ANIM, value).apply()
+
+    /**
      * 桌面图标用哪个预设，独立于界面主色。
      *
      * `null` = 用户没单独选过，此时图标跟随主色；一旦用户显式选过某个图标，
@@ -141,6 +151,7 @@ class ThemeStore(context: Context) {
         const val KEY_SOUND = "sound_enabled"
         const val KEY_HAPTICS = "haptics_enabled"
         const val KEY_COUNTDOWN = "countdown_enabled"
+        const val KEY_TAP_ANIM = "tap_animation_enabled"
         const val KEY_SHUFFLE = "shuffle_mode"
         const val KEY_ICON_PRESET = "icon_preset"
     }

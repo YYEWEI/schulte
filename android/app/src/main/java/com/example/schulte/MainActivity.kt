@@ -233,6 +233,7 @@ class MainActivity : Activity() {
                     size = next.size,
                     ruleId = next.ruleId,
                     countdownEnabled = themeStore.countdownEnabled,
+                    tapAnimationEnabled = themeStore.tapAnimationEnabled,
                     onFinished = { snap ->
                         finishRun(eng, snap, next.size, next.ruleId, currentShuffle)
                     },

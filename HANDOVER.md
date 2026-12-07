@@ -1,6 +1,6 @@
 # 舒尔特方格 · 交接报告
 
-> 交接时间：2026-12-07 · 版本 0.1.0（versionCode 8）
+> 交接时间：2026-12-07 · 版本 0.1.1（versionCode 9）
 > 源码位置：`/root/share/dsh/schulte`（宿主侧 `/storage/emulated/0/dsh/schulte`）
 > 产物：`dist/schulte.apk`
 
@@ -168,7 +168,15 @@ Kotlin 只调 `NativeEngine`。Kotlin 里**没有**游戏规则——
 2. **不残留**。动画结束就完全消失，格子外观回到原样——点过的格子留下痕迹，
    等于把答案写在棋盘上。
 
-`update()` 里会主动取消涟漪：随机模式会重排数字，涟漪停在旧格子上就是误导。
+⚠️ **`update()` 不能无条件取消涟漪**。点击流程是
+`playRipple()` → `onCellTap()` → 刷新 → `update()`，如果 `update()` 里 `cancel()`，
+动画刚启动就被自己掐掉，表现是"点一下闪一下、基本没有"。这是 0.1.0 的真实 bug。
+现在只在尺寸变化时清。
+
+动画是两段式的：90ms 冲满亮，再 200ms 淡出。只用一段"从 0 扩散"的话，
+重绘一发生就等于什么都没做。
+
+开关在 `ThemeStore.tapAnimationEnabled`（默认开），首页「点击动画」卡片可关。
 
 ### 4.8 配色
 

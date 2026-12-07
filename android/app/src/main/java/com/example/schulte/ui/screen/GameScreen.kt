@@ -41,6 +41,8 @@ class GameScreen(
     private val ruleId: String,
     /** 开局是否走 3 秒遮挡倒计时；关掉则棋盘立刻亮出并起表。 */
     private val countdownEnabled: Boolean = true,
+    /** 点击格子的动画是否开启。 */
+    private val tapAnimationEnabled: Boolean = true,
     private val onFinished: (NativeEngine.Snapshot) -> Unit,
     private val onRestart: () -> Unit,
     private val onQuit: () -> Unit,
@@ -164,6 +166,7 @@ class GameScreen(
 
         // --- 棋盘 + 倒计时 ---------------------------------------------------
         grid = GridView(host.activity).apply {
+            tapAnimationEnabled = this@GameScreen.tapAnimationEnabled
             this.palette = palette
             // 遮挡恒开：两种模式都有遮挡和 3 秒倒计时，差别只在"能不能点穿"。
             // 早先关掉开关就完全不遮挡，用户明确说这是 bug——他要的是

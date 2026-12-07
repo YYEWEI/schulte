@@ -33,8 +33,8 @@ OUT="${OUT:-dist/schulte.apk}"
 WORK="${WORK:-/tmp/schulte-apk}"
 MIN_API=26
 TARGET_API=35
-VERSION_CODE=8
-VERSION_NAME=0.1.0
+VERSION_CODE=9
+VERSION_NAME=0.1.1
 
 SO="android/app/src/main/jniLibs/arm64-v8a/libschulte_ffi.so"
 MANIFEST="android/app/src/main/AndroidManifest.xml"

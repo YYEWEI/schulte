@@ -3,7 +3,7 @@
 一个完全离线的舒尔特方格训练应用。**游戏逻辑全部在 Rust**，界面是 Android 平台
 View + 自绘（没有 Compose），出包链路不依赖 Gradle。
 
-- 包名 `com.example.schulte` · versionName 0.1.0 / versionCode 8
+- 包名 `com.example.schulte` · versionName 0.1.1 / versionCode 9
 - minSdk 26 / targetSdk 35 · 仅 `arm64-v8a`
 - 权限只有 `VIBRATE`，**没有 INTERNET**——它连不上网，也不需要
 
@@ -19,6 +19,14 @@ View + 自绘（没有 Compose），出包链路不依赖 Gradle。
 
 Rust 依赖（`serde` / `serde_json` / `jni`）都是 MIT 或 Apache-2.0，与 GPL
 兼容，不构成冲突。
+
+## 0.1.1 做了什么
+
+| 问题 | 原因与修法 |
+|---|---|
+| 点击动画几乎看不见 | 点击流程是 `playRipple()` → `onCellTap()` → 刷新 → `update()`，而 `update()` 里无条件 `cancel()` 涟漪，动画刚起就被自己掐掉。现在 `update()` 只在尺寸变化时清涟漪 |
+| 动画只有一个扩散段 | 改成两段式：90ms 冲满亮，再 200ms 淡出。只有"从 0 扩散"的话，重绘一发生就等于什么都没做 |
+| 需要开关 | 首页新增「点击动画」开关，存 `ThemeStore.tapAnimationEnabled`（默认开）。关掉后只靠声音和震动 |
 
 ## 0.1.0 做了什么（首个公开版）
 

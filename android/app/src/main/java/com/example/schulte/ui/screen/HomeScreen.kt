@@ -162,6 +162,50 @@ object HomeScreen {
         col.addView(gate)
         col.addView(ui.spacer(18))
 
+        // --- 点击动画开关 --------------------------------------------------
+        // 和上面那个开关同构：就地刷新，不重建页面。
+        val tapHint = ui.caption(tapHintText(host.theme.tapAnimationEnabled))
+        lateinit var tapChip: android.widget.Button
+        val syncTap = {
+            val on = host.theme.tapAnimationEnabled
+            tapHint.text = tapHintText(on)
+            tapChip.text = if (on) "开" else "关"
+            tapChip.setTextColor(if (on) palette.onPrimary else palette.onSurface)
+            tapChip.background = if (on) {
+                ThemeApplier.cardBackground(palette.primary, 20f, host.activity)
+            } else {
+                ThemeApplier.outlinedBackground(palette.surface, palette.divider, 20f, 1f, host.activity)
+            }
+        }
+        val toggleTap = {
+            host.feedback.uiClick()
+            host.theme.tapAnimationEnabled = !host.theme.tapAnimationEnabled
+            syncTap()
+        }
+        val tapRow = ui.row().apply {
+            background = ThemeApplier.cardBackground(palette.surface, 12f, host.activity)
+            val padH = ui.dpi(14f)
+            val padV = ui.dpi(10f)
+            setPadding(padH, padV, padH, padV)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { toggleTap() }
+        }
+        tapRow.addView(
+            ui.column().apply {
+                addView(ui.text("点击动画", Type.BODY, palette.onSurface, bold = true))
+                addView(ui.spacer(2))
+                addView(tapHint)
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        tapChip = ui.chip(if (host.theme.tapAnimationEnabled) "开" else "关",
+            selected = host.theme.tapAnimationEnabled) { toggleTap() }
+        tapRow.addView(tapChip)
+        syncTap()
+        col.addView(tapRow)
+        col.addView(ui.spacer(18))
+
         // --- 统计 ---------------------------------------------------------
         val stats = host.repo.todayStats(ruleId, size, shuffle)
         val card = ui.card()
@@ -211,6 +255,9 @@ object HomeScreen {
      *   开 = 强制：遮挡期间点格子不算开始，必须等倒计时走完；
      *   关 = 不强制：点一下遮挡就直接开局。
      */
+    private fun tapHintText(on: Boolean): String =
+        if (on) "点格子有涟漪反馈" else "关闭后只靠声音和震动"
+
     private fun gateHintText(on: Boolean): String =
         if (on) "强制：3 秒走完才开局，点遮挡无效"
         else "不强制：点一下遮挡就跳过倒计时"

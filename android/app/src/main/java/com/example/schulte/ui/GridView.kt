@@ -32,6 +32,9 @@ class GridView(context: Context) : View(context) {
     /** 点按某个格子（索引 = row * size + col）。 */
     var onCellTap: ((Int) -> Unit)? = null
 
+    /** 点击动画开关。关掉后点格子没有任何视觉反馈。 */
+    var tapAnimationEnabled: Boolean = true
+
     /** 配色。设置后自动重绘。 */
     var palette: Md2Palette = Md2Palette.fromSeed(Md2Palette.DEFAULT_SEED, false)
         set(value) {
@@ -72,6 +75,9 @@ class GridView(context: Context) : View(context) {
     /** 涟漪进度 0..1，由 [rippleAnimator] 推进。 */
     private var rippleProgress: Float = 0f
 
+    /** 涟漪亮度 0..1：先冲满再淡出，见 [playRipple]。 */
+    private var rippleIntensity: Float = 0f
+
     private var rippleAnimator: ValueAnimator? = null
 
     private val ripplePaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -101,12 +107,14 @@ class GridView(context: Context) : View(context) {
         this.values = values
         this.hidden = hidden
 
-        // 随机模式会重排数字，涟漪停在旧格子上就成了误导。
-        rippleAnimator?.cancel()
-        rippleIndex = -1
-        rippleProgress = 1f
-
+        // 注意：这里**不能**取消涟漪。
+        //
+        // 点击流程是 playRipple() → onCellTap() → 界面刷新 → update()。
+        // 上一版在 update() 里无条件 cancel，结果刚启动的动画立刻被自己
+        // 掐掉，用户看到的就是"点一下闪一下、基本没有"。涟漪是纯视觉反馈，
+        // 和棋盘内容无关，内容更新不该打断它。
         if (sizeChanged) {
+            clearRipple()
             // 清空整张表，而不是只清前 size² 个：从 10×10 切回 3×3 时，
             // 后面 91 个旧矩形如果不抹掉，onDraw/onTouchEvent 虽然按 total 循环
             // 不会画到它们，但一旦尺寸再变大就会拿到上一轮残留的坐标。
@@ -196,27 +204,44 @@ class GridView(context: Context) : View(context) {
      * 正好在格子内部收住，不会溢到隔壁去。
      */
     private fun drawRipple(canvas: Canvas) {
-        if (rippleIndex < 0 || rippleProgress >= 1f) return
+        if (rippleIndex < 0 || rippleIntensity <= 0.001f) return
         val rect = cellRects.getOrNull(rippleIndex) ?: return
-        val maxRadius = min(rect.width(), rect.height()) * 0.62f
-        // 扩散用减速曲线，起步快、收尾缓，手感更接近真实的水波。
-        val eased = 1f - (1f - rippleProgress) * (1f - rippleProgress)
+        // 半径直接给满格，不再从 0 扩散：格子小的时候"从中心长出来"根本看不清。
+        val radius = min(rect.width(), rect.height()) * 0.62f
         ripplePaint.color = palette.primary
-        ripplePaint.alpha = ((1f - rippleProgress) * 90f).toInt().coerceIn(0, 255)
+        ripplePaint.alpha = (rippleIntensity * 110f).toInt().coerceIn(0, 255)
         ripplePaint.style = Paint.Style.FILL
-        canvas.drawCircle(rect.centerX(), rect.centerY(), maxRadius * eased, ripplePaint)
+        canvas.drawCircle(rect.centerX(), rect.centerY(), radius, ripplePaint)
     }
 
-    /** 在 [index] 上放一次涟漪。重复点同一格会重新开始，不会叠加。 */
+    /** 清掉涟漪状态，不留残影。 */
+    private fun clearRipple() {
+        rippleAnimator?.cancel()
+        rippleAnimator = null
+        rippleIndex = -1
+        rippleProgress = 1f
+        rippleIntensity = 0f
+    }
+
+    /**
+     * 按下反馈：先快速亮起，再慢慢淡出。
+     *
+     * 两段式是刻意的。只用一段"扩散+淡出"的话，动画从 0 开始，而点击后
+     * 棋盘几乎立刻重绘，视觉上等于什么都没发生。现在按下瞬间就有一个
+     * 明显的亮块（0→1 用 90ms，快到几乎立刻可见），随后 200ms 淡出，
+     * 手感是"按下去有东西"，而不是"闪一下没了"。
+     */
     private fun playRipple(index: Int) {
         rippleAnimator?.cancel()
         rippleIndex = index
         rippleProgress = 0f
         rippleAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 220L
-            interpolator = DecelerateInterpolator()
+            duration = 260L
+            // 前 35% 的时间冲到满亮，剩下的时间淡出。
             addUpdateListener {
-                rippleProgress = it.animatedValue as Float
+                val t = it.animatedValue as Float
+                rippleProgress = t
+                rippleIntensity = if (t < 0.35f) t / 0.35f else (1f - t) / 0.65f
                 invalidate()
             }
             start()
@@ -231,7 +256,7 @@ class GridView(context: Context) : View(context) {
         for (i in 0 until total) {
             val rect = cellRects.getOrNull(i) ?: continue
             if (rect.contains(x, y)) {
-                playRipple(i)
+                if (tapAnimationEnabled) playRipple(i)
                 onCellTap?.invoke(i)
                 return true
             }
