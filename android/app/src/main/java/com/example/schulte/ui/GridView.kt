@@ -198,18 +198,27 @@ class GridView(context: Context) : View(context) {
     }
 
     /**
-     * 按下反馈：一个从格子中心扩散、同时淡出的圆。
+     * 按下反馈：格子本身"按下去"一下，再弹回。
      *
-     * 颜色固定取主色，不区分对错（见类注释）。半径最大到格子的 0.62 倍，
-     * 正好在格子内部收住，不会溢到隔壁去。
+     * 颜色**不用主色**——用户明确要求"无色，和背景一样的点击效果"。所以这里
+     * 取格子自己的底色 [Md2Palette.cellIdle] 作为基准，靠**明度**差异显影：
+     * 亮色主题下压暗一点，暗色主题下提亮一点，看起来就是格子被按凹/按亮了
+     * 一下，而不是刷了一块彩色。
+     *
+     * 半径给满格内切圆，不区分对错，不残留。
      */
     private fun drawRipple(canvas: Canvas) {
         if (rippleIndex < 0 || rippleIntensity <= 0.001f) return
         val rect = cellRects.getOrNull(rippleIndex) ?: return
         // 半径直接给满格，不再从 0 扩散：格子小的时候"从中心长出来"根本看不清。
         val radius = min(rect.width(), rect.height()) * 0.62f
-        ripplePaint.color = palette.primary
-        ripplePaint.alpha = (rippleIntensity * 110f).toInt().coerceIn(0, 255)
+        // 与格子底色同色系，只改明度：亮色主题压暗、暗色主题提亮。
+        ripplePaint.color = if (palette.isDark) {
+            Md2Palette.lighten(palette.cellIdle, 0.10f)
+        } else {
+            Md2Palette.darken(palette.cellIdle, 0.07f)
+        }
+        ripplePaint.alpha = (rippleIntensity * 255f).toInt().coerceIn(0, 255)
         ripplePaint.style = Paint.Style.FILL
         canvas.drawCircle(rect.centerX(), rect.centerY(), radius, ripplePaint)
     }

@@ -1,6 +1,6 @@
 # 舒尔特方格 · 交接报告
 
-> 交接时间：2026-12-07 · 版本 0.1.1（versionCode 9）
+> 交接时间：2026-12-07 · 版本 0.1.2（versionCode 10）
 > 源码位置：`/root/share/dsh/schulte`（宿主侧 `/storage/emulated/0/dsh/schulte`）
 > 产物：`dist/schulte.apk`
 
@@ -177,6 +177,9 @@ Kotlin 只调 `NativeEngine`。Kotlin 里**没有**游戏规则——
 重绘一发生就等于什么都没做。
 
 开关在 `ThemeStore.tapAnimationEnabled`（默认开），首页「点击动画」卡片可关。
+
+颜色是**无色**的：不用主色，取格子底色 `cellIdle` 只改明度（亮色主题压暗
+7%、暗色主题提亮 10%）。早先用主色实心圆，视觉上像刷了块彩色，用户明确否掉了。
 
 ### 4.8 配色
 

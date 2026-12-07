@@ -3,7 +3,7 @@
 一个完全离线的舒尔特方格训练应用。**游戏逻辑全部在 Rust**，界面是 Android 平台
 View + 自绘（没有 Compose），出包链路不依赖 Gradle。
 
-- 包名 `com.example.schulte` · versionName 0.1.1 / versionCode 9
+- 包名 `com.example.schulte` · versionName 0.1.2 / versionCode 10
 - minSdk 26 / targetSdk 35 · 仅 `arm64-v8a`
 - 权限只有 `VIBRATE`，**没有 INTERNET**——它连不上网，也不需要
 
@@ -19,6 +19,12 @@ View + 自绘（没有 Compose），出包链路不依赖 Gradle。
 
 Rust 依赖（`serde` / `serde_json` / `jni`）都是 MIT 或 Apache-2.0，与 GPL
 兼容，不构成冲突。
+
+## 0.1.2 做了什么
+
+| 问题 | 修法 |
+|---|---|
+| 点击动画"有，但不好看" | 原来是主色实心圆，像刷了一块彩色。改成**无色**：取格子自己的底色 `cellIdle`，只改明度（亮色主题压暗 7%，暗色主题提亮 10%），看起来是格子被按了一下，不是叠了块颜色 |
 
 ## 0.1.1 做了什么
 
