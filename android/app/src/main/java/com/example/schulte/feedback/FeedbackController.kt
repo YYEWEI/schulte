@@ -44,6 +44,14 @@ class FeedbackController(context: Context) {
     private var finishId = 0
     private var clickId = 0
 
+    /**
+     * SoundPool.load 是异步的：没加载完就 play 会静默失败，表现为"开局前几下只有
+     * 震动没有声音"。记录已加载完成的 id，play 时跳过尚未就绪的。
+     */
+    private val loadedIds: MutableSet<Int> = java.util.Collections.newSetFromMap(
+        java.util.concurrent.ConcurrentHashMap<Int, Boolean>(),
+    )
+
     private val vibrator: Vibrator? by lazy { resolveVibrator() }
 
     /**
@@ -65,6 +73,9 @@ class FeedbackController(context: Context) {
                 )
                 .build()
             soundPool = pool
+            pool.setOnLoadCompleteListener { _, sampleId, status ->
+                if (status == 0) loadedIds.add(sampleId)
+            }
 
             val dir = File(appContext.cacheDir, "tones").apply { mkdirs() }
             correctId = load(pool, dir, "correct.wav") { ToneSynth.correct() }
@@ -120,7 +131,7 @@ class FeedbackController(context: Context) {
     }
 
     private fun play(soundId: Int) {
-        if (!soundEnabled || soundId == 0) return
+        if (!soundEnabled || soundId == 0 || !loadedIds.contains(soundId)) return
         try {
             soundPool?.play(soundId, 1f, 1f, 1, 0, 1f)
         } catch (_: Exception) {
@@ -200,6 +211,7 @@ class FeedbackController(context: Context) {
         } catch (_: Exception) {
         }
         soundPool = null
+        loadedIds.clear()
         correctId = 0
         wrongId = 0
         finishId = 0

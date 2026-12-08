@@ -182,8 +182,11 @@ class MainActivity : Activity() {
 
     private fun navigate(next: Route) {
         rememberScroll()
-        // 离开对局页时停表、释放引擎，避免计时器继续跑。
-        if (route is Route.Game && next !is Route.Game) {
+        // 离开对局页时停表、释放引擎。判据只看当前是不是 Game——"重来"和
+        // "再来一局"都是 Game→Game，旧 ticker 与旧 native handle 必须一并
+        // 清理，否则幽灵计时器会每 100ms 永久轮询，旧句柄永不释放。
+        // 新引擎在下面的 Route.Game 分支里创建，顺序是先清理后创建。
+        if (route is Route.Game) {
             gameScreen?.stop()
             gameScreen = null
             engine?.close()

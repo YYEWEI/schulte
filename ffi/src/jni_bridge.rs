@@ -28,6 +28,32 @@ use schulte_core::store::Store;
 
 use crate::{GameHandle, ERR_BUFFER_TOO_SMALL, ERR_NULL};
 
+/// Clamp a JNI `size` argument into the engine's supported range.
+///
+/// `as u8` on an unbounded `jint` used to wrap `-1` into `255`, which made the
+/// engine treat a board as 65025 cells and poisoned averages/stats. The core
+/// already clamps to MIN_SIZE..=MAX_SIZE; mirror it here so every entry point
+/// agrees, including the ones that convert `size` before reaching the core.
+fn clamp_size(size: jint) -> u8 {
+    size.clamp(
+        schulte_core::grid::MIN_SIZE as jint,
+        schulte_core::grid::MAX_SIZE as jint,
+    ) as u8
+}
+
+/// Clear a pending JNI exception, if any, before returning to Kotlin.
+///
+/// When JNI calls (`new_*_array`, `set_*_region`, `new_object`, ...) fail they
+/// leave an exception **pending** on the thread. Returning to Kotlin with that
+/// exception still pending makes the next JNI call — or Kotlin's own
+/// `?: throw EngineError` — crash the process instead of raising a catchable
+/// error. Call this before every null return on a JNI failure path; the Kotlin
+/// wrapper turns the null into its own `EngineError`.
+fn clear_jni_exception(env: &JNIEnv) {
+    let _ = env.exception_check();
+    let _ = env.exception_clear();
+}
+
 /// Convert a Rust string into a Java string, or null on failure.
 ///
 /// Returning null rather than throwing keeps the Kotlin call sites simple: they
@@ -35,16 +61,30 @@ use crate::{GameHandle, ERR_BUFFER_TOO_SMALL, ERR_NULL};
 fn to_jstring(env: &mut JNIEnv, s: &str) -> jstring {
     match env.new_string(s) {
         Ok(js) => js.into_raw(),
-        Err(_) => std::ptr::null_mut(),
+        Err(_) => {
+            clear_jni_exception(env);
+            std::ptr::null_mut()
+        }
     }
 }
 
 /// Read a Java string into an owned Rust `String`. Null yields `""`.
+///
+/// A failed `get_string` leaves a pending exception; clearing it here keeps
+/// the JVM state usable even though (for compatibility with existing callers)
+/// the failure still degrades to an empty string. Callers handling a save
+/// document should treat an empty result defensively.
 fn from_jstring(env: &mut JNIEnv, s: &JString) -> String {
     if s.is_null() {
         return String::new();
     }
-    env.get_string(s).map(|js| js.into()).unwrap_or_default()
+    match env.get_string(s) {
+        Ok(js) => js.into(),
+        Err(_) => {
+            clear_jni_exception(env);
+            String::new()
+        }
+    }
 }
 
 /// Create a game handle.
@@ -74,7 +114,7 @@ pub extern "system" fn Java_com_example_schulte_engine_NativeEngine_nativeNew(
     // the engine uses its internal monotonic clock.
     let handle = unsafe {
         crate::schulte_game_new(
-            size.clamp(0, 255) as u8,
+            clamp_size(size),
             rule_c.as_ptr(),
             seed as u64,
             i32::from(use_seed != 0),
@@ -116,7 +156,7 @@ pub extern "system" fn Java_com_example_schulte_engine_NativeEngine_nativeNewWit
     // SAFETY: both C strings outlive the call; no host callback is supplied.
     let handle = unsafe {
         crate::schulte_game_new_with_shuffle(
-            size.clamp(0, 255) as u8,
+            clamp_size(size),
             rule_c.as_ptr(),
             shuffle_c.as_ptr(),
             seed as u64,
@@ -247,11 +287,15 @@ pub extern "system" fn Java_com_example_schulte_engine_NativeEngine_nativeSnapsh
     match env.new_long_array(7) {
         Ok(arr) => {
             if env.set_long_array_region(&arr, 0, &values).is_err() {
+                clear_jni_exception(&env);
                 return null;
             }
             arr.into_raw()
         }
-        Err(_) => null,
+        Err(_) => {
+            clear_jni_exception(&env);
+            null
+        }
     }
 }
 
@@ -287,11 +331,15 @@ pub extern "system" fn Java_com_example_schulte_engine_NativeEngine_nativeBoard(
     match env.new_byte_array(total as i32) {
         Ok(arr) => {
             if env.set_byte_array_region(&arr, 0, &bytes).is_err() {
+                clear_jni_exception(&env);
                 return null;
             }
             arr.into_raw()
         }
-        Err(_) => null,
+        Err(_) => {
+            clear_jni_exception(&env);
+            null
+        }
     }
 }
 
@@ -327,11 +375,15 @@ pub extern "system" fn Java_com_example_schulte_engine_NativeEngine_nativeCleare
     match env.new_byte_array(total as i32) {
         Ok(arr) => {
             if env.set_byte_array_region(&arr, 0, &bytes).is_err() {
+                clear_jni_exception(&env);
                 return null;
             }
             arr.into_raw()
         }
-        Err(_) => null,
+        Err(_) => {
+            clear_jni_exception(&env);
+            null
+        }
     }
 }
 
@@ -434,21 +486,34 @@ pub extern "system" fn Java_com_example_schulte_engine_NativeEngine_nativeRecord
     // no score was ever persisted.
     let element_cls = match env.find_class("java/lang/Object") {
         Ok(c) => c,
-        Err(_) => return null,
+        Err(_) => {
+            clear_jni_exception(&env);
+            return null;
+        }
     };
     let bool_cls = match env.find_class("java/lang/Boolean") {
         Ok(c) => c,
-        Err(_) => return null,
+        Err(_) => {
+            clear_jni_exception(&env);
+            return null;
+        }
     };
-    let arr = match env.new_object_array(2, &element_cls, &jni::objects::JObject::null()) {
+    let arr = match env.new_object_array(2, &element_cls, jni::objects::JObject::null()) {
         Ok(a) => a,
-        Err(_) => return null,
+        Err(_) => {
+            clear_jni_exception(&env);
+            return null;
+        }
     };
     let js = match env.new_string(json_out) {
         Ok(s) => s,
-        Err(_) => return null,
+        Err(_) => {
+            clear_jni_exception(&env);
+            return null;
+        }
     };
     if env.set_object_array_element(&arr, 0, &js).is_err() {
+        clear_jni_exception(&env);
         return null;
     }
     let jb = match env.new_object(
@@ -457,9 +522,13 @@ pub extern "system" fn Java_com_example_schulte_engine_NativeEngine_nativeRecord
         &[jni::objects::JValue::Bool(u8::from(is_best != 0))],
     ) {
         Ok(b) => b,
-        Err(_) => return null,
+        Err(_) => {
+            clear_jni_exception(&env);
+            return null;
+        }
     };
     if env.set_object_array_element(&arr, 1, &jb).is_err() {
+        clear_jni_exception(&env);
         return null;
     }
     arr.into_raw()
@@ -484,9 +553,7 @@ pub extern "system" fn Java_com_example_schulte_engine_NativeEngine_nativeBestMi
         return -1;
     };
     // SAFETY: both CStrings are live for the call.
-    unsafe {
-        crate::schulte_store_best_micros(raw_c.as_ptr(), rule_c.as_ptr(), size.clamp(0, 255) as u8)
-    }
+    unsafe { crate::schulte_store_best_micros(raw_c.as_ptr(), rule_c.as_ptr(), clamp_size(size)) }
 }
 
 /// Repair/validate store JSON. Never fails for non-null input.
@@ -572,7 +639,7 @@ pub extern "system" fn Java_com_example_schulte_engine_NativeEngine_nativeAverag
     size: jint,
     elapsed_micros: jlong,
 ) -> jlong {
-    crate::schulte_average_micros(size.clamp(0, 255) as u8, elapsed_micros.max(0) as u64)
+    crate::schulte_average_micros(clamp_size(size), elapsed_micros.max(0) as u64)
 }
 
 /// Engine version, for the about screen.
@@ -736,7 +803,7 @@ pub extern "system" fn Java_com_example_schulte_engine_NativeEngine_nativeStats(
             raw_c.as_ptr(),
             rule_c.as_ptr(),
             shuffle_c.as_ptr(),
-            size as u8,
+            clamp_size(size),
             day_start_ms as u64,
             day_end_ms as u64,
             std::ptr::null_mut(),
@@ -755,7 +822,7 @@ pub extern "system" fn Java_com_example_schulte_engine_NativeEngine_nativeStats(
             raw_c.as_ptr(),
             rule_c.as_ptr(),
             shuffle_c.as_ptr(),
-            size as u8,
+            clamp_size(size),
             day_start_ms as u64,
             day_end_ms as u64,
             buf.as_mut_ptr() as *mut std::ffi::c_char,

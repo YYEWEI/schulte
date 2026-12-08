@@ -3,7 +3,7 @@
 一个完全离线的舒尔特方格训练应用。**游戏逻辑全部在 Rust**，界面是 Android 平台
 View + 自绘（没有 Compose），出包链路不依赖 Gradle。
 
-- 包名 `com.example.schulte` · versionName 0.1.2 / versionCode 10
+- 包名 `com.example.schulte` · versionName 0.1.3 / versionCode 11
 - minSdk 26 / targetSdk 35 · 仅 `arm64-v8a`
 - 权限只有 `VIBRATE`，**没有 INTERNET**——它连不上网，也不需要
 
@@ -19,6 +19,22 @@ View + 自绘（没有 Compose），出包链路不依赖 Gradle。
 
 Rust 依赖（`serde` / `serde_json` / `jni`）都是 MIT 或 Apache-2.0，与 GPL
 兼容，不构成冲突。
+
+## 0.1.3 做了什么（治理版）
+
+行为不变，修隐患与构建可靠性：
+
+| 类别 | 修法 |
+|---|---|
+| 对局泄漏（high） | 「重来」Game→Game 时旧引擎与计时器未清理 → 幽灵轮询 + native handle 泄漏；改为离开对局就无条件清理 |
+| JNI 崩溃（high） | JNI 调用失败时异常 pending 仍返回 → native crash；统一清理异常后由 Kotlin 报错 |
+| 数据完整性 | CSV 导入改为归并排序（旧记录不再挤掉新记录）、秒数上界校验、统计求和防溢出 |
+| 时钟 | `InstantClock` 原来恒返回 0（死实现），改为惰性固定起点 |
+| Android | `NativeEngine` 加 finalize 兜底、GridView detach 清涟漪、SoundPool 加载完成监听 |
+| 构建/CI | CI 注入 NDK + `--all-features`；编译器错误不再被吞；验收失败不留坏包；JNI 符号先校验后拷贝 |
+| 文档 | 更正过期的随机模式定义、JNI 方法数、作废的 Gradle 路线标注 |
+
+完整交接报告见 [HANDOVER.md](HANDOVER.md) 第 11 节。
 
 ## 0.1.2 做了什么
 
@@ -77,8 +93,9 @@ Rust 依赖（`serde` / `serde_json` / `jni`）都是 MIT 或 Apache-2.0，与 G
 
 ### 打乱强度 ≠ 随机模式
 
-容易混，明确区分：**打乱强度**（`Shuffle::Normal`/`Easy`）决定数字**摆在哪**，是棋盘属性；
-**随机模式**（`RuleIds.RANDOM`）决定**按什么顺序点**，是玩法。两者正交，可同时用，
+容易混，明确区分：**打乱强度**（`Shuffle::Normal`/`Easy`）决定数字**初始摆在哪**，是棋盘属性；
+**随机模式**（`RuleIds.RANDOM`）决定**跑动中每点对一格就重排棋盘**，是玩法（这是 0.7.0 修正后的
+语义，见上一节；0.6.0 那版"按随机顺序点"的实现已废弃）。两者正交，可同时用，
 界面上是两张不同的卡片。
 
 ### 简单打乱为什么不是"少洗几次"
@@ -155,7 +172,7 @@ let arr = env.new_object_array(2, &string_cls, ...)?;
 里——异常被吞，界面无感，成绩从未落盘。
 
 教训不是"别用 catch"，而是**这种宽泛的 catch 会把 JNI 层的类型错误一起吃掉**。
-现在出包脚本会做 JNI 符号对拍（18 个方法），至少能挡住签名层面的漂移。
+现在出包脚本会做 JNI 符号对拍（20 个方法），至少能挡住签名层面的漂移。
 
 ## 0.2.0 做了什么
 

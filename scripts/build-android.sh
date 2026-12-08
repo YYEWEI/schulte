@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Cross-compile the Rust engine for Android and stage the .so files where
-# Gradle expects them.
+# the manual aapt2 packaging chain expects them.
 #
 # Why this script exists instead of `cargo ndk`: cargo-ndk assumes a host that
 # can execute the NDK's x86-64 `clang`. On an aarch64 host that binary cannot
@@ -172,16 +172,17 @@ for ABI in "${ABIS[@]}"; do
     exit 1
   fi
 
-  mkdir -p "$ROOT/android/app/src/main/jniLibs/$ABI"
-  cp "$SRC" "$ROOT/android/app/src/main/jniLibs/$ABI/libschulte_ffi.so"
-
-  # Fail loudly if the bridge did not make it into the artifact: a .so without
-  # the Java_ symbols loads fine and then throws UnsatisfiedLinkError at the
-  # first call, which is a much worse debugging experience than failing here.
+  # Fail loudly before touching jniLibs if the bridge did not make it into the
+  # artifact: copying first would overwrite a known-good .so with a bad one, and
+  # build-apk-manual.sh only checks that the file exists, so a symbol-less .so
+  # would ship and throw UnsatisfiedLinkError at the first call.
   if ! nm -D --defined-only "$SRC" 2>/dev/null | grep -q "Java_com_example_schulte_engine_NativeEngine_nativeNew"; then
     echo "error: JNI symbols missing from $SRC (was --features jni applied?)" >&2
     exit 1
   fi
+
+  mkdir -p "$ROOT/android/app/src/main/jniLibs/$ABI"
+  cp "$SRC" "$ROOT/android/app/src/main/jniLibs/$ABI/libschulte_ffi.so"
 
   echo "    -> jniLibs/$ABI/libschulte_ffi.so ($(du -h "$SRC" | cut -f1))"
 done

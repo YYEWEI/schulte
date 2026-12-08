@@ -211,8 +211,19 @@ impl Store {
     /// Returns `true` if this run set a new personal best for its
     /// `(rule, size)` pair.
     pub fn record(&mut self, rec: Record) -> bool {
-        let mut is_best = false;
+        let is_best = self.update_best(&rec);
+        self.history.insert(0, rec);
+        if self.history.len() > MAX_HISTORY {
+            self.history.truncate(MAX_HISTORY);
+        }
+        is_best
+    }
 
+    /// Fold a run into the personal-best table without touching history.
+    ///
+    /// Shared by [`Self::record`] and by CSV import, where history is merged in
+    /// one sorted pass but bests must still be updated per run.
+    fn update_best(&mut self, rec: &Record) -> bool {
         match self
             .bests
             .iter_mut()
@@ -222,7 +233,9 @@ impl Store {
                 if rec.elapsed_micros < best.elapsed_micros {
                     best.elapsed_micros = rec.elapsed_micros;
                     best.errors = rec.errors;
-                    is_best = true;
+                    true
+                } else {
+                    false
                 }
             }
             None => {
@@ -232,16 +245,9 @@ impl Store {
                     elapsed_micros: rec.elapsed_micros,
                     errors: rec.errors,
                 });
-                is_best = true;
+                true
             }
         }
-
-        self.history.insert(0, rec);
-        if self.history.len() > MAX_HISTORY {
-            self.history.truncate(MAX_HISTORY);
-        }
-
-        is_best
     }
 
     /// Best time for a `(rule, size)` pair.
@@ -313,7 +319,12 @@ impl Store {
         let today_avg = if today.is_empty() {
             None
         } else {
-            Some(today.iter().map(|r| r.elapsed_micros).sum::<u64>() / today_count as u64)
+            // Saturating add: a hostile import could otherwise push the sum
+            // past u64 (panic in debug, wrong average in release).
+            let sum = today
+                .iter()
+                .fold(0u64, |acc, r| acc.saturating_add(r.elapsed_micros));
+            Some(sum / today_count as u64)
         };
 
         let all_best = self
@@ -449,20 +460,35 @@ impl Store {
             parsed.push(rec);
         }
 
-        // Oldest first, so the final `record()` order leaves newest at the front.
-        parsed.sort_by_key(|r| r.recorded_at_ms);
         let wanted = parsed.len();
-        for rec in parsed {
-            self.record(rec);
-            summary.imported += 1;
+
+        // Update personal bests from every imported run, even ones that will be
+        // evicted from the 50-entry history — a best is a lasting fact, not a
+        // sliding-window statistic.
+        for rec in &parsed {
+            self.update_best(rec);
         }
 
-        // `record()` keeps only the newest `MAX_HISTORY` runs, so a large import
-        // is silently truncated. Reporting "imported 200" when 150 were dropped
-        // would be a lie the user cannot detect, so count what actually survived
-        // and surface the difference.
-        if wanted > self.history.len() {
-            summary.dropped = wanted - self.history.len();
+        // Sort newest-first, then append to the existing history and do a single
+        // stable merge sort + truncate. Inserting one-by-one via `record()` would
+        // leave imported records in front of newer existing ones and truncate
+        // the wrong end of the list.
+        let existing_count = self.history.len();
+        self.history.extend(parsed);
+        self.history
+            .sort_by_key(|r| std::cmp::Reverse(r.recorded_at_ms));
+        if self.history.len() > MAX_HISTORY {
+            self.history.truncate(MAX_HISTORY);
+        }
+        summary.imported = wanted;
+
+        // Report every record that did not survive the merge: an import of 40
+        // runs into a 30-run history keeps only 50, so 20 are gone. Comparing
+        // only `wanted` against the final length hid those evicted existing
+        // runs and lied to the user.
+        let survived = existing_count + wanted;
+        if survived > self.history.len() {
+            summary.dropped = survived - self.history.len();
         }
         summary
     }
@@ -616,7 +642,13 @@ impl ColumnMap {
         if !secs.is_finite() || secs <= 0.0 {
             return None;
         }
-        Some((secs * 1_000_000.0).round() as Micros)
+        let micros = (secs * 1_000_000.0).round();
+        // f64 -> u64 saturates in Rust; without an upper bound a value like
+        // "1e300" becomes u64::MAX and permanently poisons bests and stats.
+        if micros >= Micros::MAX as f64 {
+            return None;
+        }
+        Some(micros as Micros)
     }
 }
 
@@ -1179,6 +1211,39 @@ mod tests {
         // The newest runs must be the ones that survived.
         assert_eq!(s.history[0].recorded_at_ms, (total - 1) as u64 + 1_000);
         assert!(summary.describe().contains("舍弃"));
+    }
+
+    #[test]
+    fn import_of_old_runs_never_evicts_newer_existing_runs() {
+        // Existing history holds a recent run; importing a batch of older runs
+        // must not push it out or mark it as if nothing was dropped.
+        let mut s = Store::default();
+        s.record(rec_at("asc", 5, 10_000_000, 2_000_000));
+
+        let mut csv = String::from("ruleId,size,errors,elapsedMicros,recordedAtMs\n");
+        for i in 0..MAX_HISTORY {
+            csv.push_str(&format!("asc,5,0,{},{}", 9_000_000 + i as u64, 1_000 + i));
+            csv.push('\n');
+        }
+        let summary = s.import_csv(&csv);
+
+        // The recent run survives and stays newest-first.
+        assert_eq!(s.history[0].recorded_at_ms, 2_000_000);
+        assert!(s.history.iter().any(|r| r.recorded_at_ms == 2_000_000));
+        assert_eq!(s.history.len(), MAX_HISTORY);
+        // 1 existing + MAX_HISTORY imported - MAX_HISTORY kept = 1 evicted.
+        assert_eq!(summary.dropped, 1);
+    }
+
+    #[test]
+    fn import_rejects_absurd_seconds_instead_of_poisoning_bests() {
+        let mut s = Store::default();
+        let csv = "ruleId,size,errors,elapsedMicros,elapsedSeconds,recordedAtMs\n\
+                   asc,5,0,,1e300,1000\n";
+        let summary = s.import_csv(csv);
+        assert_eq!(summary.skipped, 1);
+        assert_eq!(summary.imported, 0);
+        assert!(s.best_for("asc", 5).is_none());
     }
 
     #[test]

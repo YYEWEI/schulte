@@ -14,6 +14,16 @@ package com.example.schulte.engine
  */
 class NativeEngine private constructor(private var handle: Long) : AutoCloseable {
 
+    /**
+     * 兜底释放：`close()` 是正常路径，但异常分支可能漏调。无 Cleaner（minSdk 26
+     * 没有 java.lang.ref.Cleaner），所以用 finalize 兜底，确保 native handle
+     * 不会因一次漏调而永久泄漏。正常路径 `close()` 后 handle 归零，finalize 是空操作。
+     */
+    @Suppress("DEPRECATION")
+    protected fun finalize() {
+        close()
+    }
+
     /** Outcome of a tap, mirroring the Rust `TapOutcome` codes. */
     enum class TapResult(val code: Int) {
         CORRECT(0),

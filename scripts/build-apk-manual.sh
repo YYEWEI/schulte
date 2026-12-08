@@ -33,8 +33,8 @@ OUT="${OUT:-dist/schulte.apk}"
 WORK="${WORK:-/tmp/schulte-apk}"
 MIN_API=26
 TARGET_API=35
-VERSION_CODE=10
-VERSION_NAME=0.1.2
+VERSION_CODE=11
+VERSION_NAME=0.1.3
 
 SO="android/app/src/main/jniLibs/arm64-v8a/libschulte_ffi.so"
 MANIFEST="android/app/src/main/AndroidManifest.xml"
@@ -93,7 +93,8 @@ echo "==> 3/7 javac 编译 R"
 find "$WORK/gen" -name "*.java" > "$WORK/rjava.txt"
 [ -s "$WORK/rjava.txt" ] || die "aapt2 没有生成 R.java"
 javac -source 17 -target 17 -nowarn -Xlint:-options \
-  -classpath "$ANDROID_JAR" -d "$WORK/rclasses" @"$WORK/rjava.txt" 2>&1 | grep -v "^warning:" | head -5 || true
+  -classpath "$ANDROID_JAR" -d "$WORK/rclasses" @"$WORK/rjava.txt" \
+  || die "javac 编译 R 失败"
 R_CLASS="$WORK/rclasses/${PKG//.//}/R.class"
 [ -f "$R_CLASS" ] || die "R 类编译失败（找不到 $R_CLASS）"
 echo "    R 已生成"
@@ -105,7 +106,8 @@ find android/app/src/main/java -name "*.kt" > "$WORK/sources.txt"
 [ -s "$WORK/sources.txt" ] || die "没有找到 Kotlin 源文件"
 java -Djava.io.tmpdir=/tmp -cp "$KCP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler \
   -no-stdlib -classpath "$KC/kotlin-stdlib.jar:$ANDROID_JAR:$WORK/rclasses" \
-  -d "$WORK/classes" @"$WORK/sources.txt" 2>&1 | grep -vE "^warning: unable|^info:" || true
+  -d "$WORK/classes" @"$WORK/sources.txt" \
+  || die "kotlinc 编译失败"
 CLASS_COUNT=$(find "$WORK/classes" -name "*.class" | wc -l)
 [ "$CLASS_COUNT" -gt 0 ] || die "kotlinc 没有产出任何 class"
 echo "    $CLASS_COUNT 个 class"
@@ -119,8 +121,8 @@ find "$WORK/classes" "$WORK/stdlib" "$WORK/rclasses" -name "*.class" \
   ! -path "*/META-INF/*" > "$WORK/allclasses.txt"
 java -Xmx1g -cp "$D8_JAR" com.android.tools.r8.D8 \
   --release --min-api "$MIN_API" --lib "$ANDROID_JAR" \
-  --output "$WORK/dex" @"$WORK/allclasses.txt" 2>&1 \
-  | grep -viE "metadata|R8 was created|^Info:" || true
+  --output "$WORK/dex" @"$WORK/allclasses.txt" \
+  || die "d8 转 dex 失败"
 [ -f "$WORK/dex/classes.dex" ] || die "d8 没有产出 classes.dex"
 echo "    classes.dex $(stat -c%s "$WORK/dex/classes.dex") 字节"
 
@@ -134,8 +136,10 @@ zip -q -X base.apk classes.dex
 zip -q -X -r base.apk lib
 cd "$REPO_ROOT"
 
-mkdir -p "$(dirname "$OUT")"
-rm -f "$OUT" "$OUT.idsig"
+# 签名到临时文件，全部验收通过后才落到 $OUT：验收失败时不能在 dist/ 留下
+# 一个已签名但不合格的 APK，否则后续发布流程会取到坏包。
+STAGED="$WORK/final.apk"
+rm -f "$STAGED" "$STAGED.idsig"
 
 # ---------------------------------------------------------------------------
 echo "==> 7/7 签名（v2+v3；minSdk 26 不需要 v1）"
@@ -143,21 +147,21 @@ echo "==> 7/7 签名（v2+v3；minSdk 26 不需要 v1）"
   --ks "$KEYSTORE" --ks-pass "pass:${KS_PASS}" --key-pass "pass:${KS_PASS}" \
   --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true \
   --v4-signing-enabled false \
-  --out "$OUT" "$WORK/stage/base.apk"
+  --out "$STAGED" "$WORK/stage/base.apk"
 
 # ---------------------------------------------------------------------------
 echo "==> 验收"
-"$APKSIGNER" verify --verbose "$OUT" | head -5
-unzip -tq "$OUT" >/dev/null || die "APK 完整性检查失败（unzip -t）"
+"$APKSIGNER" verify --verbose "$STAGED" | head -5
+unzip -tq "$STAGED" >/dev/null || die "APK 完整性检查失败（unzip -t）"
 echo "unzip -t: OK"
 
-BADGING=$("$AAPT2" dump badging "$OUT" 2>/dev/null || true)
+BADGING=$("$AAPT2" dump badging "$STAGED" 2>/dev/null || true)
 echo "$BADGING" | grep -E "^(package|sdkVersion|targetSdkVersion|application-label|uses-permission)" | head -8
 echo "$BADGING" | grep -q "VIBRATE" || die "缺少 VIBRATE 权限"
 
 # 启动入口挂在 activity-alias 上（换图标用），aapt2 badging 只统计 <activity>，
 # 所以这里直接读清单树来验收。
-TREE=$("$AAPT2" dump xmltree --file AndroidManifest.xml "$OUT")
+TREE=$("$AAPT2" dump xmltree --file AndroidManifest.xml "$STAGED")
 echo "$TREE" | grep -q "activity-alias" || die "清单里没有 activity-alias，桌面不会有图标"
 echo "$TREE" | grep -q "android.intent.category.LAUNCHER" || die "没有 LAUNCHER 入口"
 
@@ -170,13 +174,13 @@ ENABLED_ALIASES=$(echo "$TREE" | awk '
 echo "launcher alias: OK（启用 $ENABLED_ALIASES 个）"
 
 # 类与符号抽查：dex 里必须有入口类，.so 里必须有 JNI 入口。
-unzip -l "$OUT" | grep -q "lib/arm64-v8a/libschulte_ffi.so" || die "缺少原生库"
-unzip -l "$OUT" | grep -q "classes.dex" || die "缺少 classes.dex"
+unzip -l "$STAGED" | grep -q "lib/arm64-v8a/libschulte_ffi.so" || die "缺少原生库"
+unzip -l "$STAGED" | grep -q "classes.dex" || die "缺少 classes.dex"
 
 # 图标资源必须在包里：Kotlin 引用 R.drawable.* 时如果资源没打进去，
 # 运行到 setImageResource 会抛 Resources.NotFoundException。
 for icon in ic_restart ic_palette ic_close ic_clock; do
-  "$AAPT2" dump resources "$OUT" 2>/dev/null | grep -q "drawable/$icon" \
+  "$AAPT2" dump resources "$STAGED" 2>/dev/null | grep -q "drawable/$icon" \
     || die "APK 里缺少图标资源 drawable/$icon"
 done
 echo "图标资源: OK（4 个）"
@@ -203,5 +207,8 @@ if missing or extra:
 print(f"JNI 对拍: OK（{len(kotlin)} 个方法）")
 PYEOF
 
+# 验收全部通过，此刻才覆盖正式产物。
+mkdir -p "$(dirname "$OUT")"
+cp -f "$STAGED" "$OUT"
 echo
 echo "✅ $OUT ($(stat -c%s "$OUT") 字节)"

@@ -233,6 +233,16 @@ class GridView(context: Context) : View(context) {
     }
 
     /**
+     * 页面切走（navigate 的 removeAllViews）时动画仍会跑完 260ms 并 invalidate
+     * 一个已脱离窗口的 View。detach 时主动清掉：不碰 update() 的语义
+     * （那里无条件 cancel 是 0.1.1 的真实 bug），只在生命周期边界收口。
+     */
+    override fun onDetachedFromWindow() {
+        clearRipple()
+        super.onDetachedFromWindow()
+    }
+
+    /**
      * 按下反馈：先快速亮起，再慢慢淡出。
      *
      * 两段式是刻意的。只用一段"扩散+淡出"的话，动画从 0 开始，而点击后

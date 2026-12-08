@@ -427,6 +427,10 @@ object ResultScreen {
         fun stop() {
             playing = false
             token++
+            // 置标志 + token 自增后，消息队列里残留的回调会在执行时自行
+            // 短路（见 start() 里的 token 校验），不会误绘制或误发声。
+            // 本项目的 android.jar 仅有 View.removeCallbacks(Runnable)，
+            // 没有 removeCallbacksAndMessages，故不在这里批量移除。
         }
 
         /** 停止并收起棋盘（"关闭"态）。 */

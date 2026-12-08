@@ -120,13 +120,20 @@ c) 首选方案：在一台能跑 Gradle 的机器出包（ schulte 的 README �
 
 - droid-mcp：`tools/build-android.sh`（NativeActivity 版）与 `tools/build-kotlin.sh`
   （WebView 壳版），各 5 步含完整性断言，产物 `dist/droid-mcp.apk`（9.5~10 MB）。
-- schulte：`scripts/build-android.sh`（Rust so 已产出；APK 组包见 T18）。
+- schulte：`scripts/build-android.sh`（Rust so）+ `scripts/build-apk-manual.sh`（手工 aapt2 组包，
+  唯一生效链路；T18 的 Gradle 路线已作废，见第七节作废标记）。
 - 全部方法沉淀于 `droid-mcp/docs/`（06 评审 / 08 进度 / 09 接口契约 / 10 注意力设计）
   与 `docs/_research/r7-kotlinc-native.md`（Bionic JVM 实测数据）。
 
 ---
 
 ## 七、T18 更新（2026-12-03）：Termux aapt2 实测可行 —— 推荐 Gradle 路线
+
+> ⚠️ **本节为历史实验记录，其结论已被后续决策取代，不再生效。**
+> Gradle 路线（含 0.4.0 的 gradle.kts / wrapper / gradle.properties）已从仓库删除；
+> schulte 当前**唯一生效**的出包链路是手工 `aapt2 → javac → kotlinc → d8 → apksigner`，
+> 见 `scripts/build-apk-manual.sh` 与 `HANDOVER.md` 第 3 节。下方 653,309 B 是当时的
+> 历史产物大小，当前产物以 `dist/README.md` 为准。保留本节仅作技术决策留痕。
 
 第二节「aapt2 x86_64 only → 必须绕开」在 **schulte 出包时被刷新**：Termux 仓库提供
 **aarch64/Bionic 的 aapt2**（`aapt2_16.0.0.4-4_aarch64.deb`，实测 `aapt2 version` =

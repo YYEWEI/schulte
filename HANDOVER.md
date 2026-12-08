@@ -1,9 +1,9 @@
 # 舒尔特方格 · 交接报告
 
-> 交接时间：2026-12-07 · 版本 0.1.2（versionCode 10）
+> 交接时间：2026-12-08（治理轮次） · 版本 0.1.3（versionCode 11）
 > 源码：`/root/share/dsh/schulte`（宿主侧 `/storage/emulated/0/dsh/schulte`）
 > 远端：<https://github.com/YYEWEI/schulte> · GPL-3.0-or-later
-> 发行版：<https://github.com/YYEWEI/schulte/releases/tag/v0.1.2>
+> 发行版：<https://github.com/YYEWEI/schulte/releases/tag/v0.1.3>
 > 产物：`dist/schulte.apk`
 
 ---
@@ -99,7 +99,7 @@ bash scripts/build-apk-manual.sh   # → dist/schulte.apk
 
 ⚠️ **`VERSION_CODE` 必须递增，不能因为版本号回到 0.1.x 就写 1**。
 设备上装过更高 code 的包，再装低 code 会被系统判为降级而拒绝安装。
-当前 0.1.2 用的是 code 10。
+当前 0.1.3 用的是 code 11。
 
 ⚠️ **APK 体积可能不变**。多次改动后字节数都停在 988813，看着像没重编。
 验证要**看 SHA-256**，不要看大小。
@@ -388,9 +388,20 @@ sha256sum /tmp/dl.apk dist/schulte.apk   # 两个哈希必须一致
 1. 点击动画改为**无色**：取 `cellIdle` 只改明度，不再用主色实心圆。
 2. 首次发布 GitHub Release（`v0.1.2` + APK 附件）。
 
+### 0.1.3（治理版）
+
+行为不变，修隐患与构建可靠性；完整清单见第 11 节：
+
+1. 修 Game→Game「重来」的引擎泄漏与幽灵计时器（high）。
+2. JNI 失败分支统一清 pending exception，消除 native crash（high）。
+3. CSV 导入改归并排序、秒数上界、求和防溢出；`InstantClock` 死实现修复。
+4. Android：finalize 兜底、GridView detach 清涟漪、SoundPool 加载监听。
+5. 构建/CI：注入 NDK、`--all-features`、编译器错误即停、验收后落盘、符号先校验后拷贝。
+6. 发布 GitHub Release `v0.1.3` + 新 APK。
+
 ---
 
-## 10. 接手建议
+## 10. 接手建议（速查）
 
 1. **先跑一遍测试和出包**，确认环境是通的，再动代码。
 2. **改界面一定要让用户看截图确认**，这个项目的视觉问题全是靠截图发现的。
@@ -400,3 +411,153 @@ sha256sum /tmp/dl.apk dist/schulte.apk   # 两个哈希必须一致
 5. **改完核对 SHA-256 而不是文件大小**。
 6. 涉及统计口径的改动，先想清楚"哪些成绩该和哪些成绩比"，
    不同难度混算出来的平均值是废数。
+
+---
+
+## 11. 交接报告（治理轮次 · 2026-12-07）
+
+> 本轮目标：在不改变外部行为语义的前提下，对遗留代码做一轮
+> 可复用性 / 结构性 / 工程性 / 可扩展性 / 优化性 / 长期性 / 设计性治理，
+> 并留下可核对的进度与证据。所有改动均通过 112 core + 34 ffi 测试、
+> clippy `--all-features -D warnings`、fmt、配色校验与 APK 内置验收。
+
+### 11.1 一句话结论
+
+代码从"能跑但有隐患"收敛到"边界清晰、失败可诊断、构建可复现"：
+修掉 1 个 HIGH 泄漏、3 个数据完整性缺陷、1 个 JNI 崩溃路径、
+1 个构建必然失败项，并建立 4 道自动化防线。
+
+### 11.2 进度表
+
+| # | 阶段 | 状态 | 证据 / 产物 |
+|---|---|---|---|
+| 1 | 基线快照 | ✅ | `git clean`；test 109+32 / clippy / fmt 全绿 |
+| 2 | 四维审查（core / ffi / android / build） | ✅ | 4 份结构化发现清单，逐条核对代码证据 |
+| 3 | 分级与策略（最小侵入、不改公共 API/shchema） | ✅ | 见 11.4；高严重度前置 |
+| 4 | core 数据层修复 | ✅ | `clock.rs` / `store.rs`，+4 回归测试 |
+| 5 | FFI 边界修复 | ✅ | `jni_bridge.rs`：size clamp / 异常清理 |
+| 6 | Android 生命周期修复 | ✅ | 5 个 .kt：泄漏 / finalize / 涟漪 / 音效 |
+| 7 | 构建与 CI 修复 | ✅ | `ci.yml` / 两个 build 脚本 / 3 份文档 |
+| 8 | 全量验证 | ✅ | 112+34 测试 / clippy / fmt / palette / APK 验收 |
+| 9 | 产物重出与校验 | ✅ | `.so` 568K、APK 992909 B、SHA-256 见 `dist/README.md` |
+| 10 | 本交接报告 | ✅ | 本文件第 11 节 |
+
+### 11.3 本轮修复清单（按严重度）
+
+| 严重度 | 位置 | 问题 | 修复 |
+|---|---|---|---|
+| **high** | `MainActivity.kt:186` | Game→Game「重来」不清旧引擎：幽灵 ticker 每 100ms 永久轮询 + native handle 泄漏 | 判据改为只看当前是否 Game，先清理后创建 |
+| **high** | `jni_bridge.rs` JNI 失败分支 | 异常 pending 时返回 Kotlin，下一次 JNI 调用/抛错直接 native crash | 统一 `clear_jni_exception` |
+| **high** | `ci.yml` android job | NDK 路径硬编码 `/root/...`，CI 上必然失败；JNI 桥零覆盖 | 注入 `ANDROID_NDK_HOME` + `--all-features` |
+| medium | `store.rs` `import_csv` | 导入旧记录挤掉新记录、顺序破坏、dropped 计数失真 | 一次性归并排序 + 准确计数 + best 独立更新 |
+| medium | `store.rs` `parse_seconds` | `"1e300"` 饱和成 `u64::MAX`，永久污染最佳与统计 | 上界校验 |
+| medium | `store.rs` `stats_filtered` | `sum::<u64>()` 溢出（debug panic / release 错值） | `saturating_add` |
+| medium | `clock.rs` `InstantClock` | origin 永远为 None，时钟恒为 0（死实现） | `Cell` 惰性固定起点 |
+| medium | `jni_bridge.rs` size 转换 | `size.clamp(0,255)` 让 -1→255，统计按 65025 格算 | 统一 `clamp_size` 到 3..=10 |
+| medium | `build-apk-manual.sh` | 编译器错误被 `\|\| true` 吞掉，出半成品包 | 保留真实退出码即 `die` |
+| medium | `build-apk-manual.sh` | 验收失败仍在 `dist/` 留下坏包 | 签临时文件，验收全过才落盘 |
+| medium | `build-android.sh` | 先拷贝后校验符号，坏 `.so` 覆盖好 `.so` | 校验通过后再拷贝 |
+| medium | `NativeEngine.kt` | close 漏调即永久泄漏 | `finalize()` 兜底（minSdk26 无 Cleaner） |
+| medium | `GridView.kt` | detach 后涟漪动画继续 invalidate | `onDetachedFromWindow` 清理 |
+| medium | `FeedbackController.kt` | SoundPool 异步加载未监听，首次点击无音效 | `OnLoadCompleteListener` + 就绪集合 |
+| low | `README.md` / `dist/README.md` / playbook | 随机模式定义过期、JNI 数字 18、Gradle 路线作废未标注 | 更正 + 加作废标记 |
+
+### 11.4 可复用性（Reusability）
+
+- **逻辑单一真源**：游戏规则、序列化、统计口径全在 `core`，Kotlin 只是渲染与搬运。
+  任何宿主（第二端、CLI、测试）都通过同一个 Rust 内核接入，不会出现两份规则漂移。
+- **规则可插拔**：`Rule` trait 只回答"下一个点哪个"。加玩法 = 加一个 struct +
+  `RULE_IDS` 与 `rule_from_id` 各加一行，无 `if mode ==` 链。
+- **时钟可注入**：`Clock` trait + `FakeClock`（测试）/ `CallbackClock`（宿主）/ `InstantClock`
+  （独立 Rust 进程），同一套引擎在不同环境复用。本轮修复了 `InstantClock` 的死实现，
+  使这个抽象真正可用。
+- **持久化与 I/O 解耦**：`store.rs` 只处理 `&str`/`String`，Android 用 SharedPreferences、
+  未来可换文件/数据库而无需动内核。
+
+### 11.5 结构性（Structure）
+
+```
+core/      纯逻辑内核（no_std 友好，零 Android 依赖）
+  ├ game    状态机：progress/errors/cleared/step_micros/tap_order 单一维护点
+  ├ grid    棋盘生成与 shuffle（easy 近位 / reshuffle 全洗分离）
+  ├ rule    可插拔玩法注册表
+  ├ store   版本化 JSON + CSV 导入导出（本轮重构了归并路径）
+  ├ clock / rng
+ffi/       C ABI（guard 兜 panic）+ JNI 桥（可选 feature）
+android/   薄壳：engine(NativeEngine) / data / feedback / ui(component+screen)
+scripts/   两条出包命令 + 配色校验
+```
+- 每层只依赖下一层；`ffi` 是唯一跨界点，且所有跨界函数都有 `# Safety` 契约。
+- 本轮把 `Store::record` 的 best 逻辑抽成 `update_best`，让"记录成绩"与"导入成绩"
+  共用一处，消除重复实现的漂移风险。
+
+### 11.6 工程性（Engineering）
+
+- **可复现构建**：两条命令（改 Rust 两条都跑，改 Kotlin 只跑第二条）；
+  出包脚本内置 6 道验收（签名 / unzip / badging / alias / 图标 / JNI 对拍）。
+- **失败即停**：本轮修掉编译器错误的 `|| true`，任何编译/验收失败都 `die`，
+  不再产出"看起来正常实则缺类/缺符号"的坏包。
+- **产物核对**：用 SHA-256 而非文件大小判断重编是否生效（历史上有大小不变的坑）；
+  当前 APK `992909 B` / SHA-256 见 `dist/README.md`。
+- **CI 对齐本地**：`rust` job 加 `--all-features` 覆盖 JNI 桥；`android` job 注入 NDK。
+  注：`.github/` 被 `.git/info/exclude` 排除（OAuth token 无 workflow scope），
+  CI 改动需走 DSH `github_commit_files` 单独提交，不会进普通 git push。
+
+### 11.7 可扩展性（Extensibility）
+
+- 加玩法、加尺寸、加打乱强度、加配色都是"加一项 + 注册表加一行"，
+  不改动状态机与 UI 骨架。
+- 数据 schema 有 `SCHEMA_VERSION` + `migrate`，加字段不会丢弃老存档。
+- FFI 用"新增符号而非改签名"的方式演进（`schulte_game_new_with_shuffle`
+  独立于 `schulte_game_new`），老调用方链接不受影响。
+- **待决扩展项**：`Best` 目前按 `(rule, size)` 索引，未含 `shuffle_id`，
+  即 easy 与 normal 共用一个"个人最佳"。本轮为保持 schema 稳定未改；
+  若要按强度分别记最佳，需升 `SCHEMA_VERSION` 2→3 并加迁移，见 11.10。
+
+### 11.8 优化性（Optimization）
+
+- 优化以"不改变输出"为前提：本轮所有改动都保持原有行为语义。
+- `GameSnapshot` 为 `#[repr(C)]` 可直接 memcpy，JNI 侧用扁平数组避免每帧分配对象。
+- `cleared_count` 使完成判定 O(1)；`tap_order`/`step_micros` 预分配容量。
+- `GridView` 单个自绘 View 替代 N×N 个 TextView，低端机测量/布局开销显著下降。
+- `store` 统计的 `saturating_add` 用一次遍历完成，无额外分配。
+
+### 11.9 长期性（Longevity）
+
+- 每次架构摇摆都落文档并标注"哪条作废、哪条唯一生效"（如 playbook 第七节的
+  Gradle 路线已加作废标记），避免后人执行过期方案。
+- 覆盖矩阵测试（每规则 × 每尺寸 × 每 shuffle 走到底）保证新增组合不卡死。
+- 关键不变量写成测试（`random_mode_never_revives_a_cleared_value`、
+  `hostile_input_never_panics_across_the_boundary`），防止长期演进中回归。
+- 剩余低风险项（推测类，本轮未改，留给后续）：
+  - `NativeEngine` 的 `checkOpen/close` 非原子——当前全主线程调用，若将来引入
+    后台线程需加锁或改句柄表（agent 建议 `Mutex<HashMap<i64, Box<GameHandle>>>`）。
+  - `from_jstring` 失败降级为空串——已清异常避免 crash，但存档场景理论上仍可能
+    读到空档；彻底修复需把 15 个调用点改为 fallible。
+  - `Best` 的 shuffle 口径（见 11.7）。
+
+### 11.10 设计性（Design）
+
+- **纯函数规则**：`Rule::target()` 只读 `&Grid`，重排需求通过
+  `reshuffles_on_hit()` 声明、由 `Game` 执行，规则逻辑与状态变更分离。
+- **正交概念**：打乱强度（棋盘属性）与随机模式（玩法）分离，界面是两张卡片；
+  历史上这个概念被误解两次，本轮在 README/dist README 再次统一了表述。
+- **失败可诊断**：FFI 有错误码 + panic guard；Kotlin 把负值映射为 `EngineError`
+  而非吞掉；JNI 失败清异常后由宿主决定如何报错。
+- **视觉即约束**：涟漪不区分对错、不残留；点过格子不留痕迹——这些是训练科学性
+  的一部分，不是可调的 UI 偏好。本轮修复 detach 清理时严格避开了 `update()` 里
+  无条件 cancel 的历史 bug（0.1.1 真实教训）。
+
+### 11.11 复现命令（接手先跑）
+
+```bash
+export PATH="/root/.cargo/bin:$PATH"
+unset LD_LIBRARY_PATH
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --all-features        # 112 core + 34 ffi
+bash scripts/verify-palette.sh
+bash scripts/build-android.sh                # 改 Rust 才需要
+bash scripts/build-apk-manual.sh             # 改 Kotlin 也要跑
+sha256sum dist/schulte.apk                   # 与 dist/README.md 比对
+```

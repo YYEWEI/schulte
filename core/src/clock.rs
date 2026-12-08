@@ -26,16 +26,21 @@ pub trait Clock {
 
 /// Wall-clock-backed clock, for the real app.
 #[cfg(feature = "std-clock")]
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct InstantClock {
-    origin: Option<std::time::Instant>,
+    // `Cell` lets the first `now_micros()` lazily fix the origin through a
+    // shared reference. With a plain `Option<Instant>` there was no way to
+    // write `Some(...)`, so the clock was frozen at zero forever.
+    origin: std::cell::Cell<Option<std::time::Instant>>,
 }
 
 #[cfg(feature = "std-clock")]
 impl InstantClock {
     /// Create a clock whose origin is the first call to [`Clock::now_micros`].
     pub const fn new() -> Self {
-        Self { origin: None }
+        Self {
+            origin: std::cell::Cell::new(None),
+        }
     }
 }
 
@@ -45,13 +50,16 @@ impl Clock for InstantClock {
         // `Instant::now()` is monotonic on every supported platform, unlike
         // `SystemTime` which can jump backwards on NTP correction.
         let now = std::time::Instant::now();
-        match self.origin {
-            None => 0,
-            Some(origin) => now
-                .saturating_duration_since(origin)
-                .as_micros()
-                .min(Micros::MAX as u128) as Micros,
-        }
+        let origin = match self.origin.get() {
+            Some(origin) => origin,
+            None => {
+                self.origin.set(Some(now));
+                return 0;
+            }
+        };
+        now.saturating_duration_since(origin)
+            .as_micros()
+            .min(Micros::MAX as u128) as Micros
     }
 }
 
@@ -139,6 +147,19 @@ mod tests {
         assert_eq!(c.now_micros(), 1_500);
         c.advance_ms(2);
         assert_eq!(c.now_micros(), 3_500);
+    }
+
+    #[cfg(feature = "std-clock")]
+    #[test]
+    fn instant_clock_is_monotonic_after_first_sample() {
+        let c = InstantClock::new();
+        assert_eq!(c.now_micros(), 0, "first call fixes the origin");
+        // Busy-wait briefly so the monotonic clock has something to report.
+        let target = std::time::Instant::now() + std::time::Duration::from_millis(2);
+        while std::time::Instant::now() < target {}
+        let later = c.now_micros();
+        assert!(later >= 1_000, "clock must advance, got {later}");
+        assert!(c.now_micros() >= later, "clock must not go backwards");
     }
 
     #[test]
